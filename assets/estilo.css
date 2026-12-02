@@ -1095,3 +1095,21 @@ main:focus { outline: none; }
 .cinta--ctl .cinta__p:hover, .cinta--ctl .cinta__p:focus-within { animation-play-state: paused; }
 .cinta--ctl.cinta--pausada .cinta__p { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) { .cinta__pausa { display: none; } }
+
+/* mapa: utilidad (02/12): progreso, ruta, enlace, cerca de aquí */
+.mapa__prog { margin: 0; font-size: 0.85rem; font-weight: 700; color: var(--agua); }
+.mapa__herr { position: absolute; z-index: 4; right: 0.8rem; bottom: 0.8rem; display: flex; flex-direction: column; gap: 0.35rem; align-items: flex-end; }
+.mapa__hb { padding: 0.45rem 0.8rem; border-radius: 10px; border: 1px solid var(--raya); background: oklch(0.2 0.034 222 / 0.94); color: var(--hueso); font: 600 0.82rem var(--cuerpo, inherit); cursor: pointer; }
+.mapa__hb:hover, .mapa__hb:focus-visible { border-color: var(--agua); }
+.mapa__hb[hidden] { display: none; }
+.mapa__aviso { position: absolute; z-index: 7; left: 50%; top: 0.8rem; translate: -50% 0; margin: 0; max-width: min(30rem, 86%); padding: 0.55rem 0.9rem; border-radius: 10px; background: var(--agua); color: var(--noche); font-size: 0.88rem; font-weight: 700; text-align: center; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4); }
+.mapa__aviso[hidden] { display: none; }
+.mapa__cerca { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; margin: 0.7rem 0 0; font-size: 0.82rem; color: var(--niebla); }
+.mapa__cerca button { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.2rem 0.55rem 0.2rem 0.25rem; border-radius: 999px; border: 1px solid var(--raya); background: var(--noche-2); color: var(--hueso); font: inherit; font-size: 0.8rem; cursor: pointer; }
+.mapa__cerca button:hover { border-color: var(--agua); }
+.mapa__cerca .mapa__ico { width: 1.3rem; height: 1.3rem; }
+.mapa__cerca .mapa__ico svg { width: 0.75rem; height: 0.75rem; }
+.mapa__mas { padding: 0.35rem 0.5rem; font-size: 0.78rem; color: var(--niebla); }
+.mapa__ruta { pointer-events: none; }
+@media (min-width: 62rem) { .mapa__info { max-height: 70%; overflow-y: auto; } }
+@media (max-width: 61.99rem) { .mapa__herr { bottom: auto; top: 3.9rem; left: 0.8rem; right: auto; align-items: flex-start; } .mapa__info { max-height: 58%; overflow-y: auto; } }

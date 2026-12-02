@@ -30,6 +30,15 @@
   let elegida = null;
   let pendiente = 0;
   let movido = 0;
+  let ruta = [];
+  const capaRuta = raiz.querySelector('[data-ruta]');
+  const btnRuta = raiz.querySelector('[data-borra-ruta]');
+  const aviso = raiz.querySelector('[data-aviso]');
+  const prog = raiz.querySelector('[data-prog]');
+  const smalls = {}; const total_cap = {};
+  checks.forEach((c) => { const sm = c.parentElement.querySelector('small'); smalls[c.dataset.cap] = sm; total_cap[c.dataset.cap] = sm ? sm.textContent : ''; });
+  let esperaAviso = 0;
+  const avisa = (t) => { aviso.textContent = t; aviso.hidden = false; clearTimeout(esperaAviso); esperaAviso = setTimeout(() => { aviso.hidden = true; }, 2800); };
 
   /* ---------- vista: zoom y arrastre ---------- */
   const proporcion = () => (svg.clientHeight || 600) / (svg.clientWidth || 800);
@@ -149,7 +158,34 @@
     }
     if (elegida && elegida.on) html += pin(elegida, k, marcas.indexOf(elegida));
     capa.innerHTML = html;
+    pintaRuta(k);
   };
+  /* ruta de recogida: paradas numeradas unidas por una línea */
+  const pintaRuta = (k) => {
+    if (!ruta.length) { capaRuta.innerHTML = ''; return; }
+    const pts = ruta.map((m) => `${m.u},${m.v}`).join(' ');
+    capaRuta.innerHTML = `<polyline points="${pts}" fill="none" stroke="#0c1822" stroke-width="${5 * k}" stroke-linejoin="round" stroke-linecap="round" opacity="0.7"/>`
+      + `<polyline points="${pts}" fill="none" stroke="#fff4a8" stroke-width="${2.4 * k}" stroke-dasharray="${7 * k} ${5 * k}" stroke-linejoin="round" stroke-linecap="round"/>`
+      + ruta.map((m, i) => `<g transform="translate(${m.u} ${m.v - 20 * k}) scale(${k})"><circle r="9" fill="#fff4a8" stroke="#0c1822" stroke-width="1.5"/><text y="3.6" text-anchor="middle" font-size="10" font-weight="800" fill="#0c1822" font-family="sans-serif">${i + 1}</text></g>`).join('');
+  };
+  const trazaRuta = (m) => {
+    const cand = marcas.filter((o) => o !== m && o.cap === m.cap && !tengo.has(o.id) && (m.e !== 'e' || o.e === 'e'));
+    cand.sort((a, b) => Math.hypot(a.u - m.u, a.v - m.v) - Math.hypot(b.u - m.u, b.v - m.v));
+    const resto = cand.slice(0, 14); // las 14 más cercanas; luego, siempre la más próxima a la última parada
+    const orden = [m]; let cur = m;
+    while (resto.length) {
+      let bi = 0; let bd = 1e18;
+      resto.forEach((o, i) => { const d = Math.hypot(o.u - cur.u, o.v - cur.v); if (d < bd) { bd = d; bi = i; } });
+      cur = resto.splice(bi, 1)[0]; orden.push(cur);
+    }
+    ruta = orden;
+    let a = 1e9; let b = 1e9; let c = -1e9; let d = -1e9;
+    for (const o of ruta) { a = Math.min(a, o.u); b = Math.min(b, o.v); c = Math.max(c, o.u); d = Math.max(d, o.v); }
+    centra((a + c) / 2, (b + d) / 2, Math.max(Math.max(c - a, (d - b) / proporcion()) * 1.5, inicial[2] / 20));
+    btnRuta.hidden = false;
+    avisa(`Ruta de ${ruta.length} paradas (${(info_cap[m.cap] || {}).n || 'puntos'} que te faltan, de cerca en cerca).`);
+  };
+  btnRuta.addEventListener('click', () => { ruta = []; btnRuta.hidden = true; programa(); });
   capa.addEventListener('click', (ev) => {
     if (movido >= 8) return;
     const g = ev.target.closest('[data-g]');
@@ -165,6 +201,30 @@
   });
 
   /* ---------- ficha de un punto ---------- */
+  const copia = (t, ok) => {
+    const fin = () => avisa(ok);
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(fin, () => avisa('No se pudo copiar: ' + t));
+    else avisa('Copia este enlace: ' + t);
+  };
+  const cercaHtml = (m) => {
+    const c = [];
+    for (let i = 0; i < marcas.length; i++) {
+      const o = marcas[i];
+      if (o === m || o.cap === m.cap) continue;
+      const d = Math.hypot(o.u - m.u, o.v - m.v);
+      if (d < 40) c.push([d, i]);
+    }
+    c.sort((a, b) => a[0] - b[0]);
+    const vistos = new Set(); const sel = [];
+    for (const [, i] of c) { if (vistos.has(marcas[i].cap)) continue; vistos.add(marcas[i].cap); sel.push(i); if (sel.length === 4) break; }
+    if (!sel.length) return '';
+    return `<p class="mapa__cerca"><b>Cerca de aquí:</b>${sel.map((i) => `<button type="button" data-cerca="${i}"><span class="mapa__ico" style="--c:${(info_cap[marcas[i].cap] || {}).c}"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-${(info_cap[marcas[i].cap] || {}).gl}"/></svg></span>${esc(marcas[i].n)}</button>`).join('')}</p>`;
+  };
+  const ve = (m) => {
+    const c = checks.find((x) => x.dataset.cap === m.cap);
+    if (c && !c.checked) { c.checked = true; filtra(); }
+    centra(m.u, m.v, Math.min(vb[2], inicial[2] / 8)); muestra(m);
+  };
   const muestra = (m) => {
     elegida = m;
     if (!m) { info.hidden = true; programa(); return; }
@@ -180,8 +240,15 @@
       + (m.ficha && m.e !== 'e' ? '<p class="mapa__iz">Ninguna fuente da sus coordenadas: el punto está en el centro de su barrio.</p>' : '')
       + `<p class="mapa__ib">${m.ruta ? `<a class="btn btn--tinta" href="${m.ruta}">Ver la ficha</a>` : ''}`
       + (host ? `<a class="btn" href="${esc(m.url)}" target="_blank" rel="noopener">Punto en ${esc(host)}</a>` : '')
-      + `<button type="button" class="btn mapa__tengo" aria-pressed="${lo}">${lo ? 'Lo tengo' : 'Ya lo tengo'}</button></p>`;
+      + `<button type="button" class="btn mapa__tengo" aria-pressed="${lo}">${lo ? 'Lo tengo' : 'Ya lo tengo'}</button>`
+      + `<button type="button" class="btn" data-enlace>Copiar enlace</button>`
+      + (!lo && m.e === 'e' && ci.g === 'Coleccionables' ? `<button type="button" class="btn" data-ruta-desde>Ruta desde aquí</button>` : '') + `</p>`
+      + cercaHtml(m);
     info.hidden = false;
+    info.querySelector('[data-enlace]').addEventListener('click', () => copia(`${location.origin}${location.pathname}#${encodeURIComponent(m.id)}`, 'Enlace del punto copiado.'));
+    const rd = info.querySelector('[data-ruta-desde]');
+    if (rd) rd.addEventListener('click', () => trazaRuta(m));
+    info.querySelectorAll('[data-cerca]').forEach((b) => b.addEventListener('click', () => ve(marcas[Number(b.dataset.cerca)])));
     info.querySelector('.mapa__cierra').addEventListener('click', () => muestra(null));
     info.querySelector('.mapa__tengo').addEventListener('click', () => {
       if (tengo.has(m.id)) tengo.delete(m.id); else tengo.add(m.id);
@@ -206,6 +273,15 @@
       vis += m.on;
     }
     n.textContent = `${vis} ${vis === 1 ? 'punto' : 'puntos'} en el mapa${tengo.size ? ` · tienes ${tengo.size}` : ''}`;
+    const tot = {}; const lo = {}; let tc = 0; let lc = 0;
+    for (const m of marcas) {
+      tot[m.cap] = (tot[m.cap] || 0) + 1;
+      const t = tengo.has(m.id); if (t) lo[m.cap] = (lo[m.cap] || 0) + 1;
+      if ((info_cap[m.cap] || {}).g === 'Coleccionables') { tc++; if (t) lc++; }
+    }
+    for (const k in smalls) if (smalls[k]) smalls[k].textContent = lo[k] ? `${lo[k]}/${tot[k]}` : total_cap[k];
+    if (prog) { prog.hidden = !lc; prog.textContent = lc ? `Coleccionables: tienes ${lc} de ${tc} (${Math.round(lc / tc * 100)} %)` : ''; }
+    guardaCapas();
     raiz.querySelectorAll('[data-grupo]').forEach((gr) => {
       const cs = [...gr.querySelectorAll('[data-cap]')];
       const act = cs.filter((c) => c.checked).length;
@@ -215,6 +291,10 @@
     programa();
   };
   let esperaQ = 0;
+  q.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') { const b = sug.querySelector('[data-s]'); if (b) b.click(); }
+    if (ev.key === 'Escape') { sug.hidden = true; }
+  });
   q.addEventListener('input', () => { clearTimeout(esperaQ); esperaQ = setTimeout(() => { filtra(); sugiere(); }, 150); });
   [exactos, verTengo, selZona, selTipo, ...checks].forEach((el) => el.addEventListener('change', filtra));
   raiz.querySelectorAll('[data-todo]').forEach((b) => b.addEventListener('click', () => {
@@ -232,13 +312,38 @@
   const cierraPanel = raiz.querySelector('[data-cerrar-panel]');
   if (cierraPanel) cierraPanel.addEventListener('click', () => { panel.classList.remove('abierto'); abre && abre.setAttribute('aria-expanded', 'false'); });
 
+  /* ---------- capas recordadas y enlace de la vista ---------- */
+  const guardaCapas = () => { try { localStorage.setItem('gd_capas', JSON.stringify(checks.filter((c) => c.checked).map((c) => c.dataset.cap))); } catch (e) { /* nada */ } };
+  const aplicaCapas = (lista) => { const s = new Set(lista); checks.forEach((c) => { c.checked = s.has(c.dataset.cap); }); };
+  const estadoUrl = () => {
+    const cx = vb[0] + vb[2] / 2; const cy = vb[1] + vb[3] / 2;
+    return `${location.origin}${location.pathname}#v=${cx.toFixed(0)},${cy.toFixed(0)},${vb[2].toFixed(0)}&c=${checks.filter((c) => c.checked).map((c) => c.dataset.cap).join('.')}`;
+  };
+  raiz.querySelector('[data-compartir]').addEventListener('click', () => copia(estadoUrl(), 'Enlace copiado: abre esta misma vista con tus capas.'));
+  const leeEstado = () => {
+    const h = location.hash.slice(1);
+    if (!h.startsWith('v=')) return false;
+    const mv = /v=(-?[\d.]+),(-?[\d.]+),([\d.]+)/.exec(h); const mc = /c=([^&]*)/.exec(h);
+    if (mc) aplicaCapas(mc[1].split('.').filter(Boolean));
+    filtra();
+    if (mv) centra(Number(mv[1]), Number(mv[2]), Math.min(Math.max(Number(mv[3]), inicial[2] / 20), inicial[2] * 2));
+    return true;
+  };
+
   /* ---------- sugerencias del buscador ---------- */
   const sugiere = () => {
     const ts = quita(q.value).split(/\s+/).filter(Boolean);
     if (!ts.length) { sug.hidden = true; sug.innerHTML = ''; return; }
-    const r = [];
-    for (let i = 0; i < marcas.length && r.length < 8; i++) if (marcas[i].on) r.push(i);
-    sug.innerHTML = r.map((i) => `<li><button type="button" data-s="${i}"><span class="mapa__ico" style="--c:${(info_cap[marcas[i].cap] || {}).c}"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-${(info_cap[marcas[i].cap] || {}).gl}"/></svg></span>${esc(marcas[i].n)}<small>${esc((info_cap[marcas[i].cap] || {}).n || '')}</small></button></li>`).join('');
+    const pt = [];
+    for (let i = 0; i < marcas.length; i++) {
+      if (!marcas[i].on) continue;
+      const nm = quita(marcas[i].n);
+      pt.push([nm.startsWith(ts[0]) ? 0 : nm.includes(' ' + ts[0]) ? 1 : 2, nm.length, i]);
+    }
+    pt.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const r = pt.slice(0, 8).map((x) => x[2]);
+    sug.innerHTML = r.map((i) => `<li><button type="button" data-s="${i}"><span class="mapa__ico" style="--c:${(info_cap[marcas[i].cap] || {}).c}"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-${(info_cap[marcas[i].cap] || {}).gl}"/></svg></span>${esc(marcas[i].n)}<small>${esc((info_cap[marcas[i].cap] || {}).n || '')}${marcas[i].zona ? ' · ' + esc(marcas[i].zona) : ''}</small></button></li>`).join('')
+      + (pt.length > 8 ? `<li class="mapa__mas">${pt.length - 8} resultados más: se ven todos en el mapa</li>` : '');
     sug.hidden = !r.length;
   };
   sug.addEventListener('click', (ev) => {
@@ -297,6 +402,9 @@
     datos = d;
     montaFiltros(d);
     marcas = unelos(d, x);
-    todo(); filtra(); ir();
+    let g = null; try { g = JSON.parse(localStorage.getItem('gd_capas') || 'null'); } catch (e) { g = null; }
+    if (Array.isArray(g) && g.length && !location.hash) aplicaCapas(g);
+    todo(); filtra();
+    if (!leeEstado()) ir();
   }).catch(() => { n.textContent = 'No se ha podido cargar el mapa. Recarga la página.'; });
 })();
