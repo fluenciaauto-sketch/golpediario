@@ -969,6 +969,7 @@ main:focus { outline: none; }
 .mapa__vias .v-plaza { fill: #dad7c8; }
 .mapa__vias .v-expl { fill: #b9bbc0; }
 .v-pista { stroke: #5a5d66; stroke-linecap: butt !important; }
+.mapa__vias .v-pistaz { fill: #565a63; stroke: #2a2f38; stroke-width: 0.15px; }
 .v-eje { stroke: #fff; stroke-width: 0.16px; stroke-dasharray: 1.1 0.9; opacity: 0.9; }
 .v-rod { stroke: #8f9198; stroke-width: 0.65px; }
 .mapa__vias .v-term { fill: #dfe1e8; stroke: #8e93a3; stroke-width: 0.08px; }
