@@ -979,6 +979,18 @@ main:focus { outline: none; }
 .mapa[data-zoom="0"] .v-cam,
 .mapa[data-zoom="1"] .v-loc { display: none; }
 
+/* insignias de carretera (números del póster oficial; dibujo propio, tamaño fijo en pantalla) */
+.mapa__esc { pointer-events: none; }
+.mapa__e { transform: scale(calc(var(--k, 1) * 1.35)); filter: drop-shadow(0 1px 1.2px rgba(0, 0, 0, 0.55)); }
+.mapa__e rect { stroke-width: 1.3px; }
+.mapa__e text { text-anchor: middle; font: 800 10px/1 var(--titular, sans-serif); letter-spacing: 0.01em; }
+.mapa__e--interestatal rect { fill: #2f5fd0; stroke: #fff; } .mapa__e--interestatal text { fill: #fff; }
+.mapa__e--us rect, .mapa__e--estatal rect { fill: #fbfaf4; stroke: #1b2129; } .mapa__e--us text, .mapa__e--estatal text { fill: #1b2129; }
+.mapa__e--condado rect { fill: #f2a516; stroke: #1b2129; } .mapa__e--condado text { fill: #1b2129; }
+.mapa__e--peaje rect { fill: #ffd84a; stroke: #1b2129; } .mapa__e--peaje text { fill: #1b2129; }
+.mapa__e .mapa__ep { font-size: 9px; }
+.mapa[data-zoom="0"] .mapa__e--us, .mapa[data-zoom="0"] .mapa__e--estatal, .mapa[data-zoom="0"] .mapa__e--condado, .mapa[data-zoom="0"] .mapa__e--peaje { display: none; }
+
 /* panel lateral */
 .mapa__panel { position: absolute; z-index: 6; left: 0; right: 0; bottom: 0; max-height: 78%; display: flex; flex-direction: column; gap: 0.7rem; padding: 0.9rem 1rem 1.1rem; overflow-y: auto;
   background: oklch(0.2 0.034 222 / 0.98); border-top: 1px solid var(--raya); border-radius: 16px 16px 0 0; transform: translateY(105%); transition: transform 0.3s var(--sal, ease); box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.45); }
