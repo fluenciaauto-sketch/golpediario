@@ -35,6 +35,7 @@
   const btnRuta = raiz.querySelector('[data-borra-ruta]');
   const aviso = raiz.querySelector('[data-aviso]');
   const prog = raiz.querySelector('[data-prog]');
+  const pista = raiz.querySelector('[data-pista]');
   const smalls = {}; const total_cap = {};
   checks.forEach((c) => { const sm = c.parentElement.querySelector('small'); smalls[c.dataset.cap] = sm; total_cap[c.dataset.cap] = sm ? sm.textContent : ''; });
   let esperaAviso = 0;
@@ -42,7 +43,44 @@
 
   /* ---------- vista: zoom y arrastre ---------- */
   const proporcion = () => (svg.clientHeight || 600) / (svg.clientWidth || 800);
-  const programa = () => { if (!pendiente) pendiente = requestAnimationFrame(() => { pendiente = 0; dibuja(); }); };
+  const programa = () => { if (!pendiente) pendiente = requestAnimationFrame(() => { pendiente = 0; teselas(); dibuja(); }); };
+  /* fondo en alta: teselas de 512 px a 6 y 12 px/unidad (herramientas/teselas.py); debajo siempre está la imagen completa, que cubre mientras cargan */
+  const capasT = { 6: svg.querySelector('[data-t="6"]'), 12: svg.querySelector('[data-t="12"]') };
+  const activas = new Map();
+  let ind = null;
+  if (raiz.dataset.tes) {
+    fetch(`${raiz.dataset.tes}indice.json?v=${raiz.dataset.tesV}`).then((r) => (r.ok ? r.json() : null)).then((j) => {
+      if (!j) return;
+      ind = { t: j.t, o: j.origen, n: {} };
+      for (const S in j.niveles) ind.n[S] = { cols: j.niveles[S].cols, filas: j.niveles[S].filas, hay: new Set(j.niveles[S].hay) };
+      programa();
+    }).catch(() => {});
+  }
+  const teselas = () => {
+    if (!ind) return;
+    const necesita = (svg.clientWidth || 800) / vb[2] * Math.min(window.devicePixelRatio || 1, 2); // píxeles por unidad que hacen falta
+    const quiere = new Map();
+    for (const S of [6, 12]) {
+      if (necesita <= (S === 6 ? 2.2 : 4.5)) continue;
+      const lado = ind.t / S; const dat = ind.n[S]; const mg = lado * 0.3;
+      const a = Math.max(Math.floor((vb[0] - mg - ind.o[0]) / lado), 0); const b = Math.min(Math.floor((vb[0] + vb[2] + mg - ind.o[0]) / lado), dat.cols - 1);
+      const c = Math.max(Math.floor((vb[1] - mg - ind.o[1]) / lado), 0); const d = Math.min(Math.floor((vb[1] + vb[3] + mg - ind.o[1]) / lado), dat.filas - 1);
+      for (let y = c; y <= d; y++) for (let x = a; x <= b; x++) if (dat.hay.has(`${x}_${y}`)) quiere.set(`${S}_${x}_${y}`, [S, x, y, lado]);
+    }
+    for (const [k, im] of activas) if (!quiere.has(k)) { im.remove(); activas.delete(k); }
+    for (const [k, [S, x, y, lado]] of quiere) {
+      if (activas.has(k)) continue;
+      const im = document.createElementNS('http://www.w3.org/2000/svg', 'image');
+      im.setAttribute('class', 'mapa__tes');
+      im.setAttribute('x', ind.o[0] + x * lado); im.setAttribute('y', ind.o[1] + y * lado);
+      im.setAttribute('width', lado + 0.04); im.setAttribute('height', lado + 0.04); // solape mínimo: sin rendijas entre teselas
+      im.setAttribute('preserveAspectRatio', 'none');
+      im.addEventListener('load', () => im.classList.add('listo'));
+      im.setAttribute('href', `${raiz.dataset.tes}${S}/${x}_${y}.webp?v=${raiz.dataset.tesV}`);
+      capasT[S].appendChild(im);
+      activas.set(k, im);
+    }
+  };
   const pon = () => {
     vb[3] = vb[2] * proporcion();
     svg.setAttribute('viewBox', vb.map((v) => v.toFixed(2)).join(' '));
@@ -242,9 +280,13 @@
       + (host ? `<a class="btn" href="${esc(m.url)}" target="_blank" rel="noopener">Punto en ${esc(host)}</a>` : '')
       + `<button type="button" class="btn mapa__tengo" aria-pressed="${lo}">${lo ? 'Lo tengo' : 'Ya lo tengo'}</button>`
       + `<button type="button" class="btn" data-enlace>Copiar enlace</button>`
-      + (!lo && m.e === 'e' && ci.g === 'Coleccionables' ? `<button type="button" class="btn" data-ruta-desde>Ruta desde aquí</button>` : '') + `</p>`
-      + cercaHtml(m);
+      + (!lo && m.e === 'e' && ci.g === 'Coleccionables' ? `<button type="button" class="btn" data-ruta-desde>Ruta desde aquí</button>` : '')
+      + (siguiente(m) ? `<button type="button" class="btn" data-sig>Siguiente que me falta</button>` : '') + `</p>`
+      + cercaHtml(m)
+      + (raiz.dataset.correo ? `<p class="mapa__mal"><a href="mailto:${esc(raiz.dataset.correo)}?subject=${encodeURIComponent(`Mapa: punto mal puesto · ${m.n}`)}&body=${encodeURIComponent(`Punto: ${m.n} (${m.id})\nEnlace: ${location.origin}${location.pathname}#${encodeURIComponent(m.id)}\n\nQué está mal y dónde está de verdad:\n`)}">¿Está mal este punto? Avísanos</a></p>` : '');
     info.hidden = false;
+    const bs = info.querySelector('[data-sig]');
+    if (bs) bs.addEventListener('click', () => { const s = siguiente(m); if (s) ve(s); });
     info.querySelector('[data-enlace]').addEventListener('click', () => copia(`${location.origin}${location.pathname}#${encodeURIComponent(m.id)}`, 'Enlace del punto copiado.'));
     const rd = info.querySelector('[data-ruta-desde]');
     if (rd) rd.addEventListener('click', () => trazaRuta(m));
@@ -281,6 +323,11 @@
     }
     for (const k in smalls) if (smalls[k]) smalls[k].textContent = lo[k] ? `${lo[k]}/${tot[k]}` : total_cap[k];
     if (prog) { prog.hidden = !lc; prog.textContent = lc ? `Coleccionables: tienes ${lc} de ${tc} (${Math.round(lc / tc * 100)} %)` : ''; }
+    if (pista) {
+      const off = checks.filter((c) => c.dataset.g === 'Coleccionables' && !c.checked);
+      pista.hidden = !off.length;
+      if (off.length) pista.innerHTML = `${off.length} tipos de coleccionables apagados (${off.slice(0, 3).map((c) => esc(c.dataset.n)).join(', ')}${off.length > 3 ? '…' : ''}). <button type="button" data-pista-on>Mostrarlos</button>`;
+    }
     guardaCapas();
     raiz.querySelectorAll('[data-grupo]').forEach((gr) => {
       const cs = [...gr.querySelectorAll('[data-cap]')];
@@ -290,6 +337,11 @@
     });
     programa();
   };
+  if (pista) pista.addEventListener('click', (ev) => {
+    if (!ev.target.closest('[data-pista-on]')) return;
+    checks.forEach((c) => { if (c.dataset.g === 'Coleccionables') c.checked = true; });
+    filtra();
+  });
   let esperaQ = 0;
   q.addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter') { const b = sug.querySelector('[data-s]'); if (b) b.click(); }
@@ -395,6 +447,88 @@
     });
     selTipo.insertAdjacentHTML('beforeend', [...porLista].map(([ln, ops]) => `<optgroup label="${esc(ln)}">${ops.join('')}</optgroup>`).join(''));
   };
+  /* ---------- 03/12: «solo esta capa», ir a una zona, progreso entre aparatos, atajos y pantalla completa ---------- */
+  checks.forEach((c) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'mc__solo'; b.textContent = 'Solo';
+    b.setAttribute('aria-label', `Ver solo «${c.dataset.n}»`);
+    b.addEventListener('click', (ev) => {
+      ev.preventDefault(); ev.stopPropagation();
+      checks.forEach((x) => { x.checked = x === c; }); filtra();
+      avisa(`Solo se ve «${c.dataset.n}». «Mostrar todo» lo devuelve.`);
+    });
+    c.parentElement.appendChild(b);
+  });
+  const selIr = raiz.querySelector('[data-ir]');
+  if (selIr) selIr.addEventListener('change', () => {
+    if (!selIr.value) return;
+    const [u, v, w] = selIr.value.split(',').map(Number);
+    centra(u, v, w); muestra(null);
+    panel.classList.remove('abierto');
+    selIr.value = '';
+  });
+  // siguiente punto de la misma capa que aún no tienes, el más cercano
+  const siguiente = (m) => {
+    let mejor = null; let bd = 1e18;
+    for (const o of marcas) {
+      if (o === m || o.cap !== m.cap || tengo.has(o.id) || !o.on) continue;
+      const d = Math.hypot(o.u - m.u, o.v - m.v);
+      if (d < bd) { bd = d; mejor = o; }
+    }
+    return mejor;
+  };
+  // código de progreso: «GD1.» + ids comprimidos (deflate) en base64url; «GD0.» sin comprimir si el navegador no puede
+  const b64 = (bytes) => { let s = ''; bytes.forEach((x) => { s += String.fromCharCode(x); }); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+  const deb64 = (t) => { const s = atob(t.replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(s, (ch) => ch.charCodeAt(0)); };
+  const pasa = async (bytes, Clase, modo) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new Clase(modo))).arrayBuffer());
+  const aCodigo = async (ids) => {
+    const plano = new TextEncoder().encode(ids.join('\n'));
+    if (window.CompressionStream) { try { return 'GD1.' + b64(await pasa(plano, CompressionStream, 'deflate-raw')); } catch (e) { /* sin comprimir */ } }
+    return 'GD0.' + b64(plano);
+  };
+  const deCodigo = async (cod) => {
+    const t = cod.trim().replace(/\s+/g, '');
+    const m = /^GD([01])\.([A-Za-z0-9_-]+)$/.exec(t);
+    if (!m) throw new Error('formato');
+    let bytes = deb64(m[2]);
+    if (m[1] === '1') bytes = await pasa(bytes, DecompressionStream, 'deflate-raw');
+    return new TextDecoder().decode(bytes).split('\n').filter(Boolean);
+  };
+  const bExp = raiz.querySelector('[data-exporta]');
+  if (bExp) bExp.addEventListener('click', async () => {
+    if (!tengo.size) { avisa('Aún no has marcado nada como «Ya lo tengo».'); return; }
+    const cod = await aCodigo([...tengo]);
+    copia(cod, `Código copiado (${tengo.size} puntos). Pégalo en el mapa del otro aparato.`);
+  });
+  raiz.querySelectorAll('[data-importa]').forEach((b) => b.addEventListener('click', async () => {
+    const caja = raiz.querySelector('[data-cod]');
+    let ids;
+    try { ids = await deCodigo(caja.value); } catch (e) { avisa('Ese código no vale: cópialo entero, empieza por «GD».'); return; }
+    const validos = new Set(marcas.map((o) => o.id));
+    const buenos = ids.filter((id) => validos.has(id));
+    if (b.dataset.importa === 'pon') tengo = new Set(buenos); else buenos.forEach((id) => tengo.add(id));
+    guarda(); filtra(); if (elegida) muestra(elegida);
+    caja.value = '';
+    avisa(`Progreso cargado: ${buenos.length} puntos${ids.length > buenos.length ? ` (${ids.length - buenos.length} ya no existen en el mapa)` : ''}.`);
+  }));
+  addEventListener('keydown', (ev) => {
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    const t = ev.target;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+    if (ev.key === '/') { ev.preventDefault(); panel.classList.add('abierto'); q.focus(); return; }
+    if (ev.key === 'Escape' && elegida) { muestra(null); return; }
+    if (!elegida) return;
+    if (ev.key === 'f' || ev.key === 'F') { const b = info.querySelector('.mapa__tengo'); if (b) b.click(); }
+    if (ev.key === 'n' || ev.key === 'N') { const s = siguiente(elegida); if (s) ve(s); else avisa('No te falta ningún otro punto de esta capa a la vista.'); }
+  });
+  const bPant = raiz.querySelector('[data-pantalla]');
+  const app = raiz.querySelector('.mapa__app');
+  if (bPant && app && app.requestFullscreen && document.fullscreenEnabled) {
+    bPant.hidden = false;
+    bPant.addEventListener('click', () => { if (document.fullscreenElement) document.exitFullscreen(); else app.requestFullscreen().catch(() => {}); });
+    document.addEventListener('fullscreenchange', () => { bPant.textContent = document.fullscreenElement ? 'Salir de pantalla completa' : 'Pantalla completa'; setTimeout(pon, 60); });
+  }
+
   const pideJson = (u) => fetch(u).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
   const vias = raiz.querySelector('[data-vias]');
   if (vias && raiz.dataset.vias) fetch(raiz.dataset.vias).then((r) => (r.ok ? r.text() : '')).then((t) => { vias.innerHTML = t; }).catch(() => {});
