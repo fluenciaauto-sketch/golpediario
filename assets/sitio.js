@@ -263,6 +263,24 @@
     const vacio = cat.querySelector('[data-vacio]');
     const mas = cat.querySelector('[data-mas]');
     const sufijo = n.textContent.replace(/^\d+ /, '');
+    // 06/12: «Ya lo tengo» compartido con el mapa (misma clave gd_tengo y mismos ids)
+    let tengo = new Set();
+    try { tengo = new Set(JSON.parse(localStorage.getItem('gd_tengo') || '[]')); } catch (e) { /* sin almacenamiento */ }
+    const guarda = () => { try { localStorage.setItem('gd_tengo', JSON.stringify([...tengo])); } catch (e) { /* nada */ } };
+    const falta = cat.querySelector('[data-falta]');
+    const llevas = cat.querySelector('[data-llevas]');
+    const barraL = cat.querySelector('[data-llevas-b]');
+    const marca = (f) => {
+      const b = f.li.querySelector('[data-tengo]');
+      const si = tengo.has(f.li.id);
+      f.li.classList.toggle('es-tengo', si);
+      if (b) { b.setAttribute('aria-pressed', String(si)); b.textContent = si ? 'Lo tengo ✓' : 'Ya lo tengo'; }
+    };
+    const cuenta = () => {
+      const k = fichas.filter((f) => tengo.has(f.li.id)).length;
+      if (llevas) llevas.textContent = `Llevas ${k} de ${fichas.length}`;
+      if (barraL) barraL.style.width = `${fichas.length ? Math.round(100 * k / fichas.length) : 0}%`;
+    };
     const PASO = 24;
     let grupo = '';
     let limite = PASO;
@@ -280,7 +298,7 @@
       const ts = terminos(q.value);
       const z = sel ? sel.value : '';
       if (gsel) grupo = gsel.value;
-      coinciden = fichas.filter((f) => (!grupo || f.g === grupo) && (!z || f.s.split('|').includes(z)) && ts.every((t) => alternativas(t).some((a) => f.t.includes(a))));
+      coinciden = fichas.filter((f) => (!falta || !falta.checked || !tengo.has(f.li.id)) && (!grupo || f.g === grupo) && (!z || f.s.split('|').includes(z)) && ts.every((t) => alternativas(t).some((a) => f.t.includes(a))));
       if (reinicia) limite = PASO;
       n.textContent = coinciden.length === fichas.length ? `${coinciden.length} ${sufijo}` : `${coinciden.length} de ${fichas.length} ${sufijo}`;
       vacio.hidden = coinciden.length > 0;
@@ -296,6 +314,17 @@
       aplica();
     }));
     if (mas) mas.addEventListener('click', () => { limite += PASO; pinta(); });
+    if (falta) falta.addEventListener('change', () => aplica());
+    cat.addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-tengo]');
+      if (!b) return;
+      const f = fichas.find((x) => x.li.id === b.dataset.tengo);
+      if (!f) return;
+      if (tengo.has(f.li.id)) tengo.delete(f.li.id); else tengo.add(f.li.id);
+      guarda(); marca(f); cuenta();
+    });
+    fichas.forEach(marca);
+    cuenta();
     // enlace directo a una ficha (#id): se abre aunque haya filtros o quede más abajo del límite
     const ir = () => {
       const id = decodeURIComponent(location.hash.slice(1));
@@ -306,4 +335,34 @@
     aplica();
     ir();
   });
+  // 3) (06/12) Progreso del jugador en la portada y en «Coleccionables»: cuántas tiene de cada lista (mismo gd_tengo que el mapa).
+  //    Solo pide assets/listas_ids.json si hay algo marcado.
+  const tarjetasL = [...document.querySelectorAll('[data-lista]')];
+  const sigue = document.querySelector('[data-sigue]');
+  if (tarjetasL.length || sigue) {
+    let mias = [];
+    try { mias = JSON.parse(localStorage.getItem('gd_tengo') || '[]'); } catch (e) { /* sin almacenamiento */ }
+    if (mias.length) {
+      const set = new Set(mias);
+      if (sigue) {
+        sigue.hidden = false;
+        const t = sigue.querySelector('[data-sigue-t]');
+        if (t) t.textContent = `Llevas ${mias.length} ${mias.length === 1 ? 'cosa marcada' : 'cosas marcadas'}`;
+      }
+      const raiz = document.querySelector('.brand') ? document.querySelector('.brand').getAttribute('href') : './';
+      if (tarjetasL.length) {
+        fetch(`${raiz.replace(/\/?$/, '/')}assets/listas_ids.json`).then((r) => r.json()).then((ids) => {
+          for (const a of tarjetasL) {
+            const lista = ids[a.dataset.lista] || [];
+            const k = lista.filter((id) => set.has(id)).length;
+            if (!k) continue;
+            const yo = a.querySelector('[data-yo]');
+            const b = a.querySelector('[data-yo-b]');
+            if (yo) { yo.hidden = false; yo.textContent = `Tú: ${k} de ${lista.length}`; }
+            if (b) b.style.width = `${Math.round(100 * k / (lista.length || 1))}%`;
+          }
+        }).catch(() => { /* sin progreso visible */ });
+      }
+    }
+  }
 })();
